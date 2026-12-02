@@ -9,9 +9,9 @@ const code = fs.readFileSync(base + 'catalog.js', 'utf8');
 const indexedDB = new IDBFactory();
 const html = `<!DOCTYPE html><html><head></head><body>
 <nav><ul class="navbar-nav"><li><a href="home.html">Online</a></li><li><a href="local.html">Locale</a></li></ul></nav><div id="fordice"><button class="dice-button"></button></div>
-<input type="search" class="search-input"><span id="#risultati"></span><button id="pin-visible"></button><span id="pinned-count"></span><button id="clear-pinned" disabled></button><span id="pin-status"></span><div id="filtri-avanzati-liste"></div><div id="filtri-avanzati-tipo"></div><div id="filtri-avanzati-generi"></div><select id="filter-combine"><option value="all">all</option><option value="any">any</option></select><select id="sort-select"><option value=""></option><option value="Titolo">Titolo</option><option value="Durata">Durata</option><option value="Anno">Anno</option><option value="Voto">Voto</option></select>
+<input type="search" class="search-input"><label for="actor-filter">Filtra per attore</label><div class="actor-search-wrap"><input type="search" id="actor-filter" class="actor-search-input" role="combobox" aria-expanded="false"><div id="actor-suggestions" role="listbox" hidden></div></div><span id="#risultati"></span><button id="pin-visible"></button><span id="pinned-count"></span><button id="clear-pinned" disabled></button><span id="pin-status"></span><div id="filtri-avanzati-liste"></div><div id="filtri-avanzati-tipo"></div><div id="filtri-avanzati-generi"></div><select id="sort-select"><option value=""></option><option value="Titolo">Titolo</option><option value="Durata">Durata</option><option value="Anno">Anno</option><option value="Voto">Voto</option></select>
 <main id="catalog-online"></main><main id="catalog-local"></main></body></html>`;
-const a = { id: 1, title:'Àlpha', original_title:'Alpha', genre_ids:[28], vote_average:7.5, vote_count:100, release_date:'2020-01-01', overview:'one', media_type:'movie' };
+const a = { id: 1, title:'Àlpha', original_title:'Alpha', genre_ids:[28,12,35], vote_average:7.5, vote_count:100, release_date:'2020-01-01', overview:'one', media_type:'movie' };
 const b = { id: 2, title:'Beta', original_title:'Beta', genre_ids:[35], vote_average:9, vote_count:50, release_date:'1999-04-01', overview:'two', media_type:'movie' };
 const c = { id: 3, name:'Gamma', original_name:'Gamma', genre_ids:[10765], vote_average:6, vote_count:80, first_air_date:'2023-02-01', overview:'three', media_type:'tv' };
 function fakeResponse(data, status=200) { return { status, ok: status < 400, headers: {get:()=>null}, json: async()=>data }; }
@@ -42,6 +42,8 @@ function setup({stored, pinned, fail=false, slow=false}={}) {
             if (u.pathname === '/3/movie/1') return fakeResponse({runtime:120});
             if (u.pathname === '/3/movie/2') return fakeResponse({runtime:85});
             if (u.pathname === '/3/tv/3') return fakeResponse({episode_run_time:[42]});
+            if (u.pathname === '/3/search/person') return fakeResponse({results:[{id:500,name:'Ada Attrice',known_for:[{title:'Àlpha'}]}]});
+            if (u.pathname === '/3/person/500/combined_credits') return fakeResponse({cast:[{id:1,media_type:'movie'}],crew:[{id:2,media_type:'movie'}]});
             return fakeResponse({results:[],total_pages:1});
         } finally {
             inFlight--;
@@ -89,15 +91,29 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     input(w,'.search-input','ÀlPhA'); await delay(60); assert.equal(visible(w).length,1,'accent-insensitive search');
     input(w,'.search-input',''); await delay(60);
     button(w,'.filter-list','favorite'); await delay(60); assert.equal(visible(w).length,1,'list membership including duplicates');
-    button(w,'.filter-list','Lista con spazi'); await delay(60); assert.equal(visible(w).length,2,'OR between lists');
-    button(w,'.filter-genre','Sci-Fi & Fantasy'); await delay(60); assert.equal(visible(w).length,1,'AND between list and genre');
-    assert.equal(visible(w)[0].id,'online-tv3');
-    const combine=w.document.querySelector('#filter-combine'); combine.value='any'; combine.dispatchEvent(new w.Event('change',{bubbles:true})); await delay(60);
-    assert.deepEqual(new Set(visible(w).map(card=>card.id)),new Set(['online-mid1','online-tv3']),'OR between active filter categories');
-    assert.equal(JSON.parse(w.localStorage.getItem('homecinema:catalog-controls:v1')).online.combine,'any','filter combination is persisted');
-    combine.value='all'; combine.dispatchEvent(new w.Event('change',{bubbles:true})); await delay(60);
-    assert.equal(visible(w).length,1,'AND mode can be restored');
-    button(w,'.filter-genre','Sci-Fi & Fantasy'); button(w,'.filter-list','favorite'); button(w,'.filter-list','Lista con spazi'); await delay(60);
+    button(w,'.filter-list','Lista con spazi'); await delay(60); assert.equal(visible(w).length,1,'all selected lists are required');
+    assert.equal(visible(w)[0].id,'online-mid1');
+    button(w,'.filter-genre','Commedia'); await delay(60); assert.equal(visible(w).length,1,'first selected genre matches');
+    button(w,'.filter-genre','Avventura'); await delay(60); assert.equal(visible(w).length,1,'all selected genres are required and Alpha has both');
+    button(w,'.filter-genre','Sci-Fi & Fantasy'); await delay(60); assert.equal(visible(w).length,0,'adding a genre absent from the title excludes it');
+    assert.equal(w.document.querySelector('#filter-combine'),null,'the filter-combination selector is removed');
+    input(w,'.search-input','alpha'); await delay(60); assert.equal(visible(w).length,0,'text search is ANDed with every selected criterion');
+    input(w,'.search-input',''); await delay(60);
+    button(w,'.filter-genre','Sci-Fi & Fantasy'); button(w,'.filter-genre','Commedia'); button(w,'.filter-genre','Avventura');
+    input(w,'.search-input','Gamma'); await delay(60);
+    input(w,'.actor-search-input','Ada'); await delay(380);
+    await until(()=>w.document.querySelector('.actor-suggestion'),'TMDB actor suggestions');
+    w.document.querySelector('.actor-suggestion').click();
+    await until(()=>calls.some(x=>x.startsWith('/3/person/500/combined_credits')),'actor credits fetch');
+    await until(()=>!w.document.getElementById('#risultati').textContent.includes('in aggiornamento'),'actor filter complete');
+    assert.equal(visible(w).length,0,'actor is ANDed with text and every selected list');
+    input(w,'.search-input','Alpha'); await delay(60);
+    assert.equal(visible(w).length,1,'actor filter matches when text and every selected list match');
+    assert.equal(visible(w)[0].id,'online-mid1');
+    const actorStored=JSON.stringify(JSON.parse(w.localStorage.getItem('homecinema:catalog-controls:v1')));
+    assert.equal(JSON.parse(actorStored).online.actorId,500,'selected actor is persisted per catalog');
+    input(w,'.actor-search-input',''); input(w,'.search-input',''); await delay(60);
+    button(w,'.filter-list','favorite'); button(w,'.filter-list','Lista con spazi'); await delay(60);
     input(w,'#sort-select','Anno'); await delay(60); let ordered=[...visible(w)].sort((x,y)=>Number(x.style.order)-Number(y.style.order)); assert.deepEqual(ordered.map(e=>e.id),['online-tv3','online-mid1','online-mid2']);
     input(w,'#sort-select','Voto'); await delay(60); ordered=[...visible(w)].sort((x,y)=>Number(x.style.order)-Number(y.style.order)); assert.deepEqual(ordered.map(e=>e.id),['online-mid2','online-mid1','online-tv3']);
     input(w,'#sort-select','Durata'); await until(()=>calls.some(x=>x.startsWith('/3/movie/1?')),'lazy duration fetch'); await delay(200);
@@ -190,5 +206,10 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     await until(()=>third.calls.length>failedCalls,'retry after reconnect');
     await until(()=>third.w.document.getElementById('#risultati').textContent==='3 titoli','refresh finishes after reconnect');
     third.dom.window.close();
-    console.log('PASS: persistenza, filtro film/serie, badge lista, voto, durata, pin persistenti per entrambi i tipi, dado e filtri.');
+    const actorRestore=setup({stored:actorStored,fail:true,slow:true});
+    await until(()=>actorRestore.w.document.querySelectorAll('#catalog-online .card').length===3,'cached titles with saved actor filter');
+    await until(()=>visible(actorRestore.w).length===1,'saved actor filter restored from cached credits');
+    assert.equal(actorRestore.w.document.querySelector('.actor-search-input').value,'Ada Attrice','saved actor name is restored into the field');
+    actorRestore.dom.window.close();
+    console.log('PASS: persistenza, AND fisso, ricerca attori TMDB, filtro film/serie, badge lista, voto, durata, pin, dado e filtri.');
 })().catch(e=>{console.error(e);process.exitCode=1});

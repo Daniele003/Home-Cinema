@@ -11,3 +11,5 @@
 - [x] Utilizzare il dado per scegliere a caso uno dei film fissati e permettere di ripetere la scelta casuale all’infinito.
 - [x] Aggiungere un filtro che permetta di separare film e serie TV.
 - [x] Permettere di fissare le serie TV, non soltanto i film; il filtro per tipo deve continuare a rispettare la regola che i titoli fissati restano sempre visualizzati, e il dado deve poterli scegliere.
+- [x] Rimuovere l’opzione per scegliere come combinare le regole: la ricerca deve mostrare soltanto i titoli che soddisfano tutti i criteri selezionati. Anche ogni lista selezionata e ogni genere selezionato sono criteri AND individuali: ad esempio, scegliendo i generi commedia e avventura devono apparire soltanto titoli appartenenti a entrambi.
+- [x] Aggiungere la possibilità di cercare film e serie TV di attori specifici, selezionando una persona dai risultati TMDB e applicando tale criterio insieme a tutti gli altri filtri attivi.

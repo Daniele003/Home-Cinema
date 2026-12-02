@@ -15,8 +15,9 @@
     const PINNED_KEY = 'homecinema:pinned-movies:v1';
     const VALID_SORTS = ['Titolo', 'Durata', 'Anno', 'Voto'];
     const search = document.querySelector('.search-input');
+    const actorSearch = document.querySelector('.actor-search-input');
+    const actorSuggestions = document.getElementById('actor-suggestions');
     const sortInput = document.getElementById('sort-select');
-    const filterCombineInput = document.getElementById('filter-combine');
     const count = document.getElementById('#risultati');
     const listRow = document.getElementById('filtri-avanzati-liste');
     const mediaTypeRow = document.getElementById('filtri-avanzati-tipo');
@@ -33,6 +34,11 @@
     const requestWaiters = [];
     const durations = new Map();
     const durationRequests = new Map();
+    const actorCredits = new Map();
+    const actorCreditRequests = new Map();
+    let actorSearchTimer = null;
+    let actorSearchSequence = 0;
+    let actorSearchResults = [];
     const pinnedMovies = readPinnedMovies();
     const pinStatus = document.getElementById('pin-status');
     const pinnedCount = document.getElementById('pinned-count');
@@ -82,14 +88,15 @@
             const saved = JSON.parse(localStorage.getItem(STATE_KEY) || '{}')[name] || {};
             return {
                 query: typeof saved.query === 'string' ? saved.query : '',
+                actorId: Number.isInteger(Number(saved.actorId)) && Number(saved.actorId) > 0 ? Number(saved.actorId) : null,
+                actorName: typeof saved.actorName === 'string' ? saved.actorName : '',
                 lists: new Set(Array.isArray(saved.lists) ? saved.lists.map(String) : []),
                 genres: new Set(Array.isArray(saved.genres) ? saved.genres.map(String) : []),
                 mediaType: saved.mediaType === 'movie' || saved.mediaType === 'tv' ? saved.mediaType : '',
-                sort: VALID_SORTS.includes(saved.sort) ? saved.sort : '',
-                combine: saved.combine === 'any' ? 'any' : 'all'
+                sort: VALID_SORTS.includes(saved.sort) ? saved.sort : ''
             };
         } catch (_) {
-            return { query: '', lists: new Set(), genres: new Set(), mediaType: '', sort: '', combine: 'all' };
+            return { query: '', actorId: null, actorName: '', lists: new Set(), genres: new Set(), mediaType: '', sort: '' };
         }
     }
 
@@ -97,9 +104,9 @@
         const state = {};
         for (const [name, view] of Object.entries(views)) {
             state[name] = {
-                query: view.filters.query, lists: [...view.filters.lists],
-                genres: [...view.filters.genres], mediaType: view.filters.mediaType, sort: view.filters.sort,
-                combine: view.filters.combine
+                query: view.filters.query, actorId: view.filters.actorId, actorName: view.filters.actorName,
+                lists: [...view.filters.lists], genres: [...view.filters.genres],
+                mediaType: view.filters.mediaType, sort: view.filters.sort
             };
         }
         try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (_) { /* storage facoltativo */ }
@@ -162,6 +169,110 @@
         const value = item.runtime || (Array.isArray(item.episode_run_time) && item.episode_run_time.find(n => n > 0))
             || (item.last_episode_to_air && item.last_episode_to_air.runtime);
         return Number(value) > 0 ? Number(value) : null;
+    }
+
+    function hideActorSuggestions() {
+        actorSuggestions.hidden = true;
+        actorSuggestions.replaceChildren();
+        actorSearch.setAttribute('aria-expanded', 'false');
+    }
+
+    function showActorSuggestions(people, message = '') {
+        actorSearchResults = people;
+        actorSuggestions.replaceChildren();
+        if (!people.length) {
+            if (message) {
+                const empty = document.createElement('div');
+                empty.className = 'actor-suggestion-empty';
+                empty.textContent = message;
+                actorSuggestions.appendChild(empty);
+            }
+            actorSuggestions.hidden = !message;
+            actorSearch.setAttribute('aria-expanded', String(Boolean(message)));
+            return;
+        }
+        for (const person of people) {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'actor-suggestion';
+            option.setAttribute('role', 'option');
+            option.dataset.personId = String(person.id);
+            const knownFor = Array.isArray(person.known_for)
+                ? person.known_for.map(item => item.title || item.name).filter(Boolean).slice(0, 2).join(', ') : '';
+            option.textContent = person.name + (knownFor ? ' · ' + knownFor : '');
+            actorSuggestions.appendChild(option);
+        }
+        actorSuggestions.hidden = false;
+        actorSearch.setAttribute('aria-expanded', 'true');
+    }
+
+    async function searchActors(query) {
+        const sequence = ++actorSearchSequence;
+        if (query.trim().length < 2) {
+            actorSearchResults = [];
+            hideActorSuggestions();
+            return;
+        }
+        showActorSuggestions([], 'Ricerca attori…');
+        try {
+            const data = await fetchJson('/3/search/person', { query: query.trim(), include_adult: false });
+            if (sequence !== actorSearchSequence || query !== actorSearch.value) return;
+            const people = (Array.isArray(data.results) ? data.results : [])
+                .filter(person => person && Number(person.id) > 0 && person.name)
+                .slice(0, 8);
+            showActorSuggestions(people, people.length ? '' : 'Nessun attore trovato.');
+        } catch (_) {
+            if (sequence === actorSearchSequence) showActorSuggestions([], 'Ricerca attori non disponibile.');
+        }
+    }
+
+    async function loadActorCredits(view) {
+        const actorId = view.filters.actorId;
+        if (!actorId || actorCredits.has(actorId)) {
+            scheduleRender();
+            return;
+        }
+        if (!actorCreditRequests.has(actorId)) {
+            const request = (async () => {
+                const cacheKey = 'actor-credits-v1:' + actorId;
+                const cached = await cacheGet(cacheKey);
+                if (Array.isArray(cached)) {
+                    actorCredits.set(actorId, new Set(cached));
+                    return actorCredits.get(actorId);
+                }
+                const data = await fetchJson('/3/person/' + actorId + '/combined_credits');
+                const credits = new Set();
+                for (const item of (Array.isArray(data.cast) ? data.cast : [])) {
+                    if (item && item.id != null && (item.media_type === 'movie' || item.media_type === 'tv')) {
+                        credits.add(item.media_type + ':' + item.id);
+                    }
+                }
+                actorCredits.set(actorId, credits);
+                await cachePut(cacheKey, [...credits]);
+                return credits;
+            })();
+            actorCreditRequests.set(actorId, request);
+            request.finally(() => actorCreditRequests.delete(actorId)).catch(() => {});
+        }
+        scheduleRender();
+        try {
+            await actorCreditRequests.get(actorId);
+        } catch (_) {
+            actorCredits.set(actorId, new Set());
+        }
+        scheduleRender();
+    }
+
+    function selectActor(person) {
+        if (!person || !Number.isInteger(Number(person.id)) || Number(person.id) <= 0) return;
+        const view = views[active];
+        view.filters.actorId = Number(person.id);
+        view.filters.actorName = person.name;
+        actorSearch.value = person.name;
+        hideActorSuggestions();
+        saveState();
+        loadActorCredits(view);
+        scheduleRender();
     }
 
     function readPinnedMovies() {
@@ -235,12 +346,16 @@
         const titles = [record.item.title, record.item.original_title, record.item.name, record.item.original_name].map(normalize);
         const rules = [];
         if (query) rules.push(titles.some(title => title.includes(query)));
-        if (view.filters.lists.size) rules.push([...view.filters.lists].some(name => record.sources.has(name)));
+        if (view.filters.actorId) {
+            const credits = actorCredits.get(view.filters.actorId);
+            rules.push(Boolean(credits && credits.has(itemKey(record.item))));
+        }
+        if (view.filters.lists.size) rules.push([...view.filters.lists].every(name => record.sources.has(name)));
         const genres = itemGenres(record.item);
-        if (view.filters.genres.size) rules.push([...view.filters.genres].some(id => genres.includes(id)));
+        if (view.filters.genres.size) rules.push([...view.filters.genres].every(id => genres.includes(id)));
         if (view.filters.mediaType) rules.push(itemType(record.item) === view.filters.mediaType);
         if (!rules.length) return true;
-        return view.filters.combine === 'any' ? rules.some(Boolean) : rules.every(Boolean);
+        return rules.every(Boolean);
     }
 
     function togglePinned(record) {
@@ -526,6 +641,11 @@
             if (show) visible++;
         });
         let status = view.status;
+        if (!status && view.filters.actorId && !actorCredits.has(view.filters.actorId)) {
+            status = actorCreditRequests.has(view.filters.actorId)
+                ? 'ricerca titoli di ' + view.filters.actorName + ' in aggiornamento'
+                : 'ricerca titoli di ' + view.filters.actorName + ' non disponibile';
+        }
         if (!status && view.filters.sort === 'Durata' && view.durationPromise) status = 'durate in aggiornamento';
         if (!status && view.filters.sort === 'Durata' && !navigator.onLine && ordered.some(record => !durations.has(itemKey(record.item)) && !itemDuration(record.item))) {
             status = 'alcune durate non disponibili offline';
@@ -544,8 +664,10 @@
         for (const view of Object.values(views)) view.main.style.display = view.name === active ? '' : 'none';
         const view = views[active];
         search.value = view.filters.query;
+        actorSearch.value = view.filters.actorName;
+        hideActorSuggestions();
         sortInput.value = view.filters.sort;
-        filterCombineInput.value = view.filters.combine;
+        if (view.filters.actorId) loadActorCredits(view);
         if (push) {
             try { history.pushState({ catalog: name }, '', name === 'online' ? 'home.html' : 'local.html'); }
             catch (_) { /* Il cambio vista funziona anche se il browser blocca History API. */ }
@@ -567,10 +689,32 @@
         saveState();
         scheduleRender();
     });
-    filterCombineInput.addEventListener('change', () => {
-        views[active].filters.combine = filterCombineInput.value === 'any' ? 'any' : 'all';
-        saveState();
-        scheduleRender();
+    actorSearch.addEventListener('input', () => {
+        const view = views[active];
+        if (view.filters.actorId && actorSearch.value.trim() !== view.filters.actorName) {
+            view.filters.actorId = null;
+            view.filters.actorName = '';
+            saveState();
+            scheduleRender();
+        }
+        clearTimeout(actorSearchTimer);
+        actorSearchTimer = setTimeout(() => searchActors(actorSearch.value), 300);
+    });
+    actorSearch.addEventListener('keydown', event => {
+        if (event.key === 'Escape') hideActorSuggestions();
+        if (event.key === 'Enter' && !actorSuggestions.hidden && actorSearchResults.length) {
+            event.preventDefault();
+            selectActor(actorSearchResults[0]);
+        }
+    });
+    actorSuggestions.addEventListener('click', event => {
+        const option = event.target.closest('.actor-suggestion');
+        if (!option) return;
+        const person = actorSearchResults.find(candidate => String(candidate.id) === option.dataset.personId);
+        selectActor(person);
+    });
+    document.addEventListener('click', event => {
+        if (!event.target.closest('.actor-search-wrap')) hideActorSuggestions();
     });
     sortInput.addEventListener('input', () => {
         const match = VALID_SORTS.find(option => normalize(option) === normalize(sortInput.value.trim()));
@@ -895,6 +1039,7 @@
             if (entry && entry.item) mergeRecord(views.local.records, entry.item, 'Locale', entry.play || '');
         }
         for (const view of Object.values(views)) ensurePinnedRecords(view);
+        for (const view of Object.values(views)) if (view.filters.actorId) loadActorCredits(view);
         updatePinnedCount();
         setView(active);
     }
