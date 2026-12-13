@@ -143,3 +143,15 @@ header {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--color-accent);
 }
+
+/* Palette notturna coerente anche per i controlli aggiunti al catalogo. */
+:root { color-scheme: dark; }
+body { background: var(--color-bg); color: var(--color-text); }
+.catalog-tools, .sort-container { background: color-mix(in srgb, var(--color-card-bg) 92%, var(--color-bg)); color: var(--color-text); border-color: var(--color-border); }
+.actor-search-input, .sort-select, input, select { background-color: var(--color-card-bg); color: var(--color-text); border-color: var(--color-border); color-scheme: dark; }
+.actor-search-input::placeholder, .search-input::placeholder { color: var(--color-text-light); }
+.actor-suggestions { background: var(--color-card-bg); color: var(--color-text); border-color: var(--color-border); }
+.actor-suggestion { color: var(--color-text); }
+.actor-suggestion:hover, .actor-suggestion:focus-visible { background: color-mix(in srgb, var(--color-accent) 28%, var(--color-card-bg)); }
+#fordice .dice-button { background: linear-gradient(145deg,#343b3e,#252e34); color: #f0c978; border-color: #a9823d; box-shadow: 0 5px 14px rgba(0,0,0,.35), inset 0 1px 2px rgba(255,255,255,.1); }
+#fordice .dice-button:hover { box-shadow: 0 8px 18px rgba(0,0,0,.45); }

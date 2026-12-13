@@ -1093,3 +1093,46 @@ body.dice-spotlight-open { overflow: hidden; }
     .actor-search-wrap { flex-basis: 100%; max-width: none; }
     .actor-search-input { min-height: 40px; }
 }
+
+/* Rifinitura Home Cinema: superfici leggere e controlli più compatti. */
+:root { --transition-speed: .22s; }
+.catalog-tools { display: contents; }
+#fordice .dice-button { width: 48px; height: 48px; border: 2px solid #d6a743; border-radius: 15px; background: linear-gradient(145deg,#fffdf6,#f2d58c); color: #8d392e; font-size: 1.4rem; box-shadow: 0 5px 14px rgba(57,39,14,.2), inset 0 2px 3px #fff; }
+#fordice .dice-button:hover { transform: translateY(-2px) rotate(5deg); box-shadow: 0 8px 18px rgba(57,39,14,.26); }
+@media (max-width: 600px) {
+  .navbar-container { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto; gap: .3rem .55rem; padding: .35rem .65rem; }
+  .logo-container { gap: .45rem; font-size: 1.05rem; }
+  .logo-image { width: 36px; max-width: 36px; }
+  .navbar-menu { grid-column: 1; grid-row: 2; min-width: 0; }
+  .navbar-nav { gap: .35rem; flex-wrap: nowrap; }
+  .navbar-nav a, .navbar-nav .nav-link { padding: .25rem .42rem; font-size: .77rem; white-space: nowrap; }
+  #fordice { grid-column: 2; grid-row: 2; }
+  #fordice .dice-button { width: 36px; height: 36px; border-radius: 11px; font-size: 1.1rem; }
+  .search-filters-container { padding: .5rem .65rem .6rem; gap: .45rem; }
+  .search-bar { gap: .4rem; }
+  .btn-filters { padding: .48rem .62rem; font-size: .82rem; white-space: nowrap; }
+  .search-input { min-height: 40px; }
+  .catalog-tools { display: none; gap: .4rem; padding: .55rem; border: 1px solid color-mix(in srgb,var(--color-border) 75%,transparent); border-radius: 13px; background: color-mix(in srgb,var(--color-card-bg) 92%,transparent); }
+  .catalog-tools.is-open { display: grid; }
+  .filters-row { gap: .35rem; padding: .35rem; }
+  .actor-search-help { display: none; }
+  .sort-container { padding: .45rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* Correzione mobile: pannello strumenti nascosto fino a richiesta esplicita. */
+@media (max-width: 900px) {
+  .catalog-tools:not(.is-open) { display: none !important; }
+  .catalog-tools.is-open { display: grid !important; }
+  .navbar-container { padding-block: .28rem; gap: .22rem .45rem; }
+  .logo-container { gap: .4rem; font-size: 1rem; }
+  .logo-image { width: 34px; max-width: 34px; }
+  .navbar-nav { gap: .28rem; }
+  .navbar-nav a, .navbar-nav .nav-link { padding: .2rem .38rem; font-size: .74rem; }
+  #fordice .dice-button { width: 34px; height: 34px; }
+  .search-filters-container { padding: .38rem .55rem .45rem; gap: .32rem; }
+  .search-bar { gap: .32rem; }
+  .btn-filters { padding: .4rem .55rem; }
+}
