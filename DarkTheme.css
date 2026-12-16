@@ -155,3 +155,10 @@ body { background: var(--color-bg); color: var(--color-text); }
 .actor-suggestion:hover, .actor-suggestion:focus-visible { background: color-mix(in srgb, var(--color-accent) 28%, var(--color-card-bg)); }
 #fordice .dice-button { background: linear-gradient(145deg,#343b3e,#252e34); color: #f0c978; border-color: #a9823d; box-shadow: 0 5px 14px rgba(0,0,0,.35), inset 0 1px 2px rgba(255,255,255,.1); }
 #fordice .dice-button:hover { box-shadow: 0 8px 18px rgba(0,0,0,.45); }
+.card.details-expanded .preview { background: var(--color-card-bg); color: var(--color-text); }
+.card-details-button { border-color: var(--color-border); background: rgba(15,20,23,.88); color: #f7ead0; }
+#fordice .dice-button { border-color: #a9823d; background: linear-gradient(145deg,#3b4143,#242d32); }
+#fordice .dice-face { background: linear-gradient(145deg,#4b5051,#30383b); }
+.dice-list-panel { background: var(--color-card-bg); color: var(--color-text); }
+.open-pinned-list { background: var(--color-card-bg); color: var(--color-text); border-color: var(--color-border); }
+.dice-list-item { background: color-mix(in srgb,var(--color-bg-secondary) 88%,black); }
