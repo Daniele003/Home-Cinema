@@ -9,8 +9,8 @@ const code = fs.readFileSync(base + 'catalog.js', 'utf8');
 const indexedDB = new IDBFactory();
 const html = `<!DOCTYPE html><html><head></head><body>
 <nav><ul class="navbar-nav"><li><a href="home.html">Online</a></li><li><a href="local.html">Locale</a></li></ul></nav><div id="fordice"><button class="dice-button"></button></div>
-<input type="search" class="search-input"><label for="actor-filter">Filtra per attore</label><div class="actor-search-wrap"><input type="search" id="actor-filter" class="actor-search-input" role="combobox" aria-expanded="false"><div id="actor-suggestions" role="listbox" hidden></div></div><span id="#risultati"></span><button id="pin-visible"></button><span id="pinned-count"></span><button id="clear-pinned" disabled></button><span id="pin-status"></span><div id="filtri-avanzati-liste"></div><div id="filtri-avanzati-tipo"></div><div id="filtri-avanzati-generi"></div><select id="sort-select"><option value=""></option><option value="Titolo">Titolo</option><option value="Durata">Durata</option><option value="Anno">Anno</option><option value="Voto">Voto</option></select>
-<main id="catalog-online"></main><main id="catalog-local"></main></body></html>`;
+<input type="search" class="search-input"><label for="actor-filter">Filtra per attore</label><div class="actor-search-wrap"><input type="search" id="actor-filter" class="actor-search-input" role="combobox" aria-expanded="false"><div id="actor-suggestions" role="listbox" hidden></div></div><span id="#risultati"></span><button id="pin-visible"></button><button id="select-visible"></button><button id="add-selected"></button><button id="remove-selected"></button><button id="show-pinned"></button><span id="selection-count"></span><span id="pinned-count"></span><button id="clear-pinned" disabled></button><span id="pin-status"></span><div id="filtri-avanzati-liste"></div><div id="filtri-avanzati-tipo"></div><div id="filtri-avanzati-generi"></div><select id="sort-select"><option value=""></option><option value="Titolo">Titolo</option><option value="Durata">Durata</option><option value="Anno">Anno</option><option value="Voto">Voto</option></select>
+<div id="pinned-list-dialog" hidden role="dialog"><button class="pinned-list-close"></button><button data-pinned-close></button><ul id="pinned-list-items"></ul><span id="pinned-list-count"></span><p id="pinned-list-empty" hidden></p></div><main id="catalog-online"></main><main id="catalog-local"></main></body></html>`;
 const a = { id: 1, title:'Àlpha', original_title:'Alpha', genre_ids:[28,12,35], vote_average:7.5, vote_count:100, release_date:'2020-01-01', overview:'one', media_type:'movie' };
 const b = { id: 2, title:'Beta', original_title:'Beta', genre_ids:[35], vote_average:9, vote_count:50, release_date:'1999-04-01', overview:'two', media_type:'movie' };
 const c = { id: 3, name:'Gamma', original_name:'Gamma', genre_ids:[10765], vote_average:6, vote_count:80, first_air_date:'2023-02-01', overview:'three', media_type:'tv' };
@@ -82,6 +82,8 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     w.document.querySelector('.filter-media-type[data-value="movie"]').click(); await delay(60);
     const alpha=w.document.getElementById('online-mid1');
     assert.deepEqual(new Set(JSON.parse(alpha.dataset.lists)),new Set(['watchlist','favorite','Lista con spazi']));
+    assert.equal(alpha.querySelector('.preview-title').textContent,'Àlpha','localized title is shown instead of original title');
+    alpha.querySelector('.details-toggle').click(); assert.equal(alpha.querySelector('.preview-details').hidden,false,'card details expand on demand'); alpha.querySelector('.details-toggle').click();
     assert.equal(alpha.querySelector('.preview-user-rating').textContent,'Il tuo voto: 8.5/10','personal TMDB rating appears on the card');
     assert.ok(alpha.querySelectorAll('.preview-list-badge').length>=3,'list memberships appear as colored badges on hover');
     assert.ok(alpha.dataset.genres.split(' ').includes('28'),'genres from different sources are merged');
@@ -120,7 +122,7 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     assert.equal(w.document.querySelector('#online-mid1 .preview-runtime').textContent,'2 h','duration appears in card details');
     ordered=[...visible(w)].sort((x,y)=>Number(x.style.order)-Number(y.style.order)); assert.deepEqual(ordered.map(e=>e.id),['online-tv3','online-mid2','online-mid1']);
     assert.ok(maxRequests()<=4,'never exceed the shared network concurrency limit');
-    alpha.querySelector('.pin-card-button').click();
+    const alphaSelect=alpha.querySelector('.select-card'); alphaSelect.click(); w.document.getElementById('add-selected').click();
     await delay(40);
     assert.equal(w.document.getElementById('pinned-count').textContent,'1 titolo fissato','single-card pin is persisted');
     input(w,'.search-input','beta'); await delay(60); clickNav(w,'local.html'); await delay(60); assert.equal(w.document.querySelector('.search-input').value,'','separate per-catalog filters');
@@ -138,27 +140,25 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     await until(()=>pinsTest.w.document.querySelectorAll('#catalog-online .card').length===3,'cards available for pin tests');
     await until(()=>!pinsTest.w.document.getElementById('#risultati').textContent.includes('caricamento'),'catalog complete for pin tests');
     input(pinsTest.w,'.search-input','beta');
-    pinsTest.w.document.getElementById('pin-visible').click();
+    pinsTest.w.document.getElementById('select-visible').click(); pinsTest.w.document.getElementById('add-selected').click();
     await delay(80);
     assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'1 titolo fissato','bulk pin uses current search even before the next render frame');
     input(pinsTest.w,'.search-input','');
-    pinsTest.w.document.getElementById('pin-visible').click();
+    pinsTest.w.document.getElementById('select-visible').click(); pinsTest.w.document.getElementById('add-selected').click();
     await delay(80);
     assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'3 titoli fissati','select-visible pins every currently matching title including series');
     input(pinsTest.w,'.search-input','gamma');
     await delay(60);
     assert.equal(visible(pinsTest.w).length,3,'all pinned movies ignore subsequent searches');
-    pinsTest.w.document.querySelector('#online-tv3 .pin-card-button').click();
-    await delay(50);
-    assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'2 titoli fissati','TV series can be unpinned individually');
-    assert.equal(pinsTest.w.document.querySelector('#online-tv3 .pin-card-button').getAttribute('aria-pressed'),'false');
-    pinsTest.w.document.querySelector('#online-tv3 .pin-card-button').click();
-    await delay(50);
-    assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'3 titoli fissati','TV series can be pinned individually again');
-    input(pinsTest.w,'.search-input','alpha');
-    await delay(60);
-    pinsTest.w.document.querySelector('#online-mid2 .pin-card-button').click();
-    await delay(60);
+    input(pinsTest.w,'.search-input','gamma'); await delay(60);
+    pinsTest.w.document.querySelector('#online-tv3 .select-card').click();
+    pinsTest.w.document.getElementById('remove-selected').click(); await delay(50);
+    assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'2 titoli fissati','selected TV can be removed from the dice');
+    pinsTest.w.document.querySelector('#online-tv3 .select-card').click(); pinsTest.w.document.getElementById('add-selected').click(); await delay(50);
+    assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'3 titoli fissati','selected TV can be added again');
+    input(pinsTest.w,'.search-input','alpha'); await delay(60);
+    pinsTest.w.document.querySelector('#online-mid2 .select-card').click();
+    pinsTest.w.document.getElementById('remove-selected').click(); await delay(60);
     assert.equal(pinsTest.w.document.getElementById('pinned-count').textContent,'2 titoli fissati','a movie can be removed from pinned titles');
     assert.equal(pinsTest.w.document.getElementById('online-mid2').style.display,'none','an unpinned movie that fails the search is hidden');
     input(pinsTest.w,'.search-input','');
@@ -169,6 +169,10 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     pinsTest.w.document.querySelector('.filter-media-type[data-value="movie"]').click();
     await delay(60);
     assert.equal(visible(pinsTest.w).length,3,'pinned TV series remain visible under the movie-only filter');
+    pinsTest.w.document.getElementById('show-pinned').click();
+    assert.equal(pinsTest.w.document.getElementById('pinned-list-dialog').hidden,false,'dedicated dice-list modal opens');
+    assert.equal(pinsTest.w.document.querySelectorAll('#pinned-list-items .pinned-list-item').length,2,'modal displays all pinned titles');
+    pinsTest.w.document.querySelector('.pinned-list-close').click(); assert.equal(pinsTest.w.document.getElementById('pinned-list-dialog').hidden,true,'modal closes');
     pinsTest.w.Math.random=()=>0.9999;
     pinsTest.w.document.querySelector('.dice-button').click();
     await until(()=>pinsTest.w.document.getElementById('pin-status').textContent.startsWith('🎲 '),'dice picks a pinned title');
@@ -182,7 +186,7 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     const clearTest=setup();
     await until(()=>clearTest.w.document.querySelectorAll('#catalog-online .card').length===3,'cards available for clear-all test');
     await until(()=>!clearTest.w.document.getElementById('#risultati').textContent.includes('caricamento'),'catalog ready for clear-all test');
-    clearTest.w.document.getElementById('pin-visible').click();
+    clearTest.w.document.getElementById('select-visible').click(); clearTest.w.document.getElementById('add-selected').click();
     await delay(60);
     assert.equal(clearTest.w.document.getElementById('clear-pinned').disabled,false,'clear-all control enables when there are pinned titles');
     input(clearTest.w,'.search-input','gamma');

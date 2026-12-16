@@ -44,6 +44,9 @@
     const pinnedCount = document.getElementById('pinned-count');
     const clearPinnedButton = document.getElementById('clear-pinned');
     const diceSpotlight = document.getElementById('dice-spotlight');
+    const selectedKeys = new Set();
+    const selectionCount = document.getElementById('selection-count');
+    const pinnedListDialog = document.getElementById('pinned-list-dialog');
 
     function closeDiceSpotlight(restoreFocus = true) {
         if (!diceSpotlight || diceSpotlight.hidden) return;
@@ -157,7 +160,7 @@
 
     function itemKey(item) { return itemType(item) + ':' + item.id; }
     function itemTitle(item) {
-        return itemType(item) === 'tv' ? (item.name || item.original_name || '') : (item.original_title || item.title || '');
+        return itemType(item) === 'tv' ? (item.name || item.original_name || '') : (item.title || item.original_title || '');
     }
     function normalize(value) {
         return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('it');
@@ -340,8 +343,10 @@
     }
 
     function matchesCurrentFilters(view, record) {
-        // I titoli già fissati restano visibili anche se non corrispondono ai filtri.
+        // I titoli presenti nel dado restano accessibili anche cambiando filtri o catalogo.
         if (pinnedMovies.has(itemKey(record.item))) return true;
+        // I titoli già fissati restano visibili anche se non corrispondono ai filtri.
+
         const query = normalize(view.filters.query.trim());
         const titles = [record.item.title, record.item.original_title, record.item.name, record.item.original_name].map(normalize);
         const rules = [];
@@ -743,7 +748,74 @@
         saveState();
         scheduleRender();
     });
-    document.getElementById('pin-visible').addEventListener('click', pinVisibleFilms);
+    function visibleRecords() { return [...views[active].records.values()].filter(record => matchesCurrentFilters(views[active], record)); }
+    function syncSelection() {
+        for (const view of Object.values(views)) for (const record of view.records.values()) {
+            const checkbox = record.node?.querySelector('.select-card');
+            if (checkbox) checkbox.checked = selectedKeys.has(itemKey(record.item));
+        }
+        if (selectionCount) selectionCount.textContent = selectedKeys.size + ' selezionati';
+    }
+    document.getElementById('select-visible').addEventListener('click', () => {
+        const records = visibleRecords();
+        const allSelected = records.length && records.every(r => selectedKeys.has(itemKey(r.item)));
+        records.forEach(r => allSelected ? selectedKeys.delete(itemKey(r.item)) : selectedKeys.add(itemKey(r.item)));
+        syncSelection();
+    });
+    function changeSelected(add) {
+        let changed = 0;
+        for (const view of Object.values(views)) for (const record of view.records.values()) {
+            const key = itemKey(record.item);
+            if (!selectedKeys.has(key)) continue;
+            if (add && !pinnedMovies.has(key)) { pinnedMovies.set(key, {item:record.item,sources:[...record.sources]}); changed++; }
+            if (!add && pinnedMovies.has(key)) { pinnedMovies.delete(key); changed++; }
+        }
+        savePinnedMovies();
+        selectedKeys.clear(); syncSelection();
+        for (const view of Object.values(views)) for (const record of view.records.values()) updatePinButton(record);
+        updatePinnedCount();
+        if (pinStatus) pinStatus.textContent = changed + (add ? ' aggiunti al dado.' : ' rimossi dal dado.');
+        scheduleRender();
+    }
+    document.getElementById('add-selected').addEventListener('click', () => changeSelected(true));
+    document.getElementById('remove-selected').addEventListener('click', () => changeSelected(false));
+    function renderPinnedList() {
+        const list = document.getElementById('pinned-list-items');
+        const countLabel = document.getElementById('pinned-list-count');
+        const empty = document.getElementById('pinned-list-empty');
+        list.replaceChildren();
+        const entries = [...pinnedMovies.entries()];
+        countLabel.textContent = entries.length + (entries.length === 1 ? ' titolo' : ' titoli');
+        empty.hidden = entries.length > 0;
+        for (const [key, saved] of entries) {
+            const li = document.createElement('li'); li.className = 'pinned-list-item';
+            const title = document.createElement('span'); title.className = 'pinned-list-item-title'; title.textContent = itemTitle(saved.item) || 'Titolo senza nome';
+            const kind = document.createElement('span'); kind.className = 'pinned-list-item-kind'; kind.textContent = itemType(saved.item) === 'tv' ? 'Serie TV' : 'Film';
+            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'pinned-list-remove'; remove.textContent = 'Rimuovi'; remove.setAttribute('aria-label', 'Rimuovi ' + title.textContent + ' dal dado'); remove.addEventListener('click', () => {
+                pinnedMovies.delete(key); savePinnedMovies();
+                for (const view of Object.values(views)) for (const [recordKey, record] of view.records) {
+                    if (itemKey(record.item) !== key) continue;
+                    record.pinned = false;
+                    if (record.pinOnly) { record.node?.remove(); view.records.delete(recordKey); } else updatePinButton(record);
+                }
+                updatePinnedCount(); renderPinnedList(); scheduleRender();
+            });
+            li.append(title, kind, remove); list.appendChild(li);
+        }
+    }
+    function closePinnedList(restoreFocus = true) {
+        if (pinnedListDialog.hidden) return;
+        pinnedListDialog.hidden = true;
+        document.body.classList.remove('pinned-list-open');
+        if (restoreFocus) document.getElementById('show-pinned').focus();
+    }
+    document.getElementById('show-pinned').addEventListener('click', () => {
+        renderPinnedList(); pinnedListDialog.hidden = false; document.body.classList.add('pinned-list-open');
+        pinnedListDialog.querySelector('.pinned-list-close').focus();
+    });
+    pinnedListDialog.querySelector('.pinned-list-close').addEventListener('click', () => closePinnedList());
+    pinnedListDialog.querySelector('[data-pinned-close]').addEventListener('click', () => closePinnedList());
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closePinnedList(); });
     clearPinnedButton.addEventListener('click', clearPinnedTitles);
     document.querySelector('.dice-button').addEventListener('click', pickPinnedAtRandom);
     document.querySelector('.dice-spotlight-close')?.addEventListener('click', () => closeDiceSpotlight());
@@ -764,13 +836,13 @@
     });
     for (const view of Object.values(views)) {
         view.main.addEventListener('click', event => {
-            const button = event.target.closest('.pin-card-button');
-            if (!button) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const card = button.closest('.card');
+            const card = event.target.closest('.card');
+            if (!card) return;
             const record = [...view.records.values()].find(candidate => candidate.node === card);
-            togglePinned(record);
+            const checkbox = event.target.closest('.select-card');
+            if (checkbox && record) { if (checkbox.checked) selectedKeys.add(itemKey(record.item)); else selectedKeys.delete(itemKey(record.item)); syncSelection(); return; }
+            const details = event.target.closest('.details-toggle');
+            if (details) { const box=card.querySelector('.preview-details'); const expanded=details.getAttribute('aria-expanded')!=='true'; details.setAttribute('aria-expanded',String(expanded)); box.hidden=!expanded; details.textContent=expanded?'Nascondi dettagli':'Dettagli'; }
         });
         view.main.addEventListener('pointerover', event => {
             const card = event.target.closest('.card');

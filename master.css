@@ -1136,3 +1136,34 @@ body.dice-spotlight-open { overflow: hidden; }
   .search-bar { gap: .32rem; }
   .btn-filters { padding: .4rem .55rem; }
 }
+
+/* Selezione esplicita, dettagli espandibili e dado diritto con profondità. */
+.select-card-label { display:inline-flex; align-items:center; gap:.3rem; padding:.35rem .5rem; border-radius:9px; background:var(--color-card-bg); color:var(--color-text); font-size:.75rem; cursor:pointer; }
+.select-card { accent-color:var(--color-accent); width:1rem; height:1rem; }
+.details-toggle { border:1px solid var(--color-border); border-radius:9px; background:var(--color-card-bg); color:var(--color-text); padding:.38rem .55rem; cursor:pointer; }
+.preview-details[hidden] { display:none!important; }
+.preview-details { max-height:18rem; overflow:auto; padding:.6rem .7rem; margin-top:.5rem; border-radius:10px; background:color-mix(in srgb,var(--color-bg-secondary) 70%,transparent); }
+.preview-original-title { color:var(--color-text-light); font-size:.82rem; }
+.pin-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+#fordice .dice-button { transform:none!important; }
+#fordice .dice-face { transform:none!important; border-radius:22%; box-shadow: inset -4px -5px 6px rgba(78,38,17,.32), inset 3px 3px 5px rgba(255,255,255,.78), 3px 5px 7px rgba(0,0,0,.28); }
+#fordice .dice-button:hover .dice-face, #fordice .dice-button:active .dice-face { transform:translateY(-1px) scale(1.04)!important; }
+
+/* Raccolta separata dei titoli fissati, in modale navigabile anche da tastiera. */
+.pinned-list-dialog[hidden] { display:none!important; }
+.pinned-list-dialog { position:fixed; inset:0; z-index:1100; display:grid; place-items:center; padding:1rem; }
+.pinned-list-backdrop { position:absolute; inset:0; background:rgba(7,12,15,.76); backdrop-filter:blur(8px); }
+.pinned-list-panel { position:relative; width:min(620px,100%); max-height:min(78vh,720px); overflow:auto; padding:clamp(1rem,3vw,1.6rem); border:1px solid var(--color-border); border-radius:20px; background:var(--color-card-bg); color:var(--color-text); box-shadow:0 28px 90px rgba(0,0,0,.42); }
+.pinned-list-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1rem; }
+.pinned-list-header h2 { margin:.1rem 0; }
+.pinned-list-count,.pinned-list-item-kind { color:var(--color-text-light); font-size:.86rem; }
+.pinned-list-close { flex:0 0 auto; width:42px; height:42px; border:1px solid var(--color-border); border-radius:50%; background:var(--color-bg-secondary); color:var(--color-text); font-size:1.6rem; cursor:pointer; }
+.pinned-list-items { display:grid; gap:.55rem; padding:0; margin:0; list-style:none; }
+.pinned-list-item { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.7rem; padding:.7rem .8rem; border:1px solid var(--color-border); border-radius:12px; background:color-mix(in srgb,var(--color-bg-secondary) 60%,transparent); }
+.pinned-list-item-title { font-weight:700; }
+.pinned-list-remove { padding:.45rem .65rem; border:1px solid var(--color-border); border-radius:9px; background:var(--color-card-bg); color:var(--color-text); cursor:pointer; }
+.pinned-list-empty { color:var(--color-text-light); }
+body.pinned-list-open { overflow:hidden; }
+#fordice .dice-face { transform:none!important; rotate:0deg!important; border-radius:7px!important; }
+#fordice .dice-button:hover .dice-face, #fordice .dice-button:active .dice-face { transform:translateY(-1px) scale(1.04)!important; rotate:0deg!important; }
+@media(max-width:540px) { .pinned-list-item { grid-template-columns:minmax(0,1fr) auto; } .pinned-list-item-kind { grid-column:1; grid-row:2; } .pinned-list-remove { grid-column:2; grid-row:1 / span 2; } }
