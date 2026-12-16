@@ -13,7 +13,6 @@
     const STATE_KEY = 'homecinema:catalog-controls:v1';
     const CACHE_KEY = 'catalog-v1';
     const PINNED_KEY = 'homecinema:pinned-movies:v1';
-    const PINNED_FILTER_KEY = 'homecinema:pinned-outside-filters:v1';
     const VALID_SORTS = ['Titolo', 'Durata', 'Anno', 'Voto'];
     const search = document.querySelector('.search-input');
     const actorSearch = document.querySelector('.actor-search-input');
@@ -44,12 +43,6 @@
     const pinStatus = document.getElementById('pin-status');
     const pinnedCount = document.getElementById('pinned-count');
     const clearPinnedButton = document.getElementById('clear-pinned');
-    const openPinnedListButton = document.getElementById('open-pinned-list');
-    const diceListDialog = document.getElementById('dice-list-dialog');
-    const diceListItems = document.getElementById('dice-list-items');
-    const showPinnedOutsideFilters = document.getElementById('show-pinned-outside-filters');
-    let pinnedOutsideFilters = localStorage.getItem(PINNED_FILTER_KEY) !== 'false';
-    if (showPinnedOutsideFilters) showPinnedOutsideFilters.checked = pinnedOutsideFilters;
     const diceSpotlight = document.getElementById('dice-spotlight');
 
     function closeDiceSpotlight(restoreFocus = true) {
@@ -164,7 +157,7 @@
 
     function itemKey(item) { return itemType(item) + ':' + item.id; }
     function itemTitle(item) {
-        return itemType(item) === 'tv' ? (item.name || item.original_name || '') : (item.title || item.original_title || '');
+        return itemType(item) === 'tv' ? (item.name || item.original_name || '') : (item.original_title || item.title || '');
     }
     function normalize(value) {
         return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('it');
@@ -309,51 +302,6 @@
     function updatePinnedCount() {
         if (pinnedCount) pinnedCount.textContent = pinnedMovies.size + (pinnedMovies.size === 1 ? ' titolo fissato' : ' titoli fissati');
         if (clearPinnedButton) clearPinnedButton.disabled = pinnedMovies.size === 0;
-        renderPinnedList();
-    }
-
-    function renderPinnedList() {
-        if (!diceListItems) return;
-        diceListItems.replaceChildren();
-        const choices = [...pinnedMovies.entries()].sort((a, b) => collator.compare(itemTitle(a[1].item), itemTitle(b[1].item)));
-        if (!choices.length) {
-            const empty = document.createElement('li');
-            empty.className = 'dice-list-empty';
-            empty.textContent = 'L’elenco è vuoto. Aggiungi titoli dalle card oppure seleziona tutti quelli visualizzati.';
-            diceListItems.appendChild(empty);
-            return;
-        }
-        for (const [key, entry] of choices) {
-            const row = document.createElement('li');
-            row.className = 'dice-list-item';
-            const title = document.createElement('span');
-            title.className = 'dice-list-item-title';
-            title.textContent = itemTitle(entry.item) || 'Titolo senza nome';
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'dice-list-remove';
-            remove.dataset.itemKey = key;
-            remove.setAttribute('aria-label', 'Rimuovi ' + title.textContent + ' dall’elenco del dado');
-            remove.textContent = 'Rimuovi';
-            row.append(title, remove);
-            diceListItems.appendChild(row);
-        }
-    }
-
-    function closePinnedList(restoreFocus = true) {
-        if (!diceListDialog || diceListDialog.hidden) return;
-        diceListDialog.hidden = true;
-        document.body.classList.remove('dice-list-open');
-        if (restoreFocus) openPinnedListButton?.focus();
-    }
-
-    function removePinnedByKey(key) {
-        if (!pinnedMovies.has(key)) return;
-        const saved = pinnedMovies.get(key);
-        const record = [...Object.values(views).flatMap(view => [...view.records.values()])]
-            .find(candidate => itemKey(candidate.item) === key)
-            || makeRecord(saved.item, saved.sources, '', true);
-        togglePinned(record);
     }
 
     function ensurePinnedRecords(view) {
@@ -372,9 +320,9 @@
         if (!button) return;
         const kind = itemType(record.item) === 'tv' ? 'la serie' : 'il film';
         button.setAttribute('aria-pressed', String(record.pinned));
-        button.setAttribute('aria-label', record.pinned ? 'Rimuovi ' + kind + ' dall’elenco del dado' : 'Aggiungi ' + kind + ' all’elenco del dado');
-        button.title = record.pinned ? 'Rimuovi dall’elenco del dado' : 'Aggiungi all’elenco del dado';
-        button.textContent = record.pinned ? '✓' : '＋';
+        button.setAttribute('aria-label', record.pinned ? 'Rimuovi ' + kind + ' dai fissati' : 'Fissa ' + kind);
+        button.title = record.pinned ? 'Rimuovi ' + kind + ' dai fissati' : 'Fissa ' + kind;
+        button.textContent = record.pinned ? '📌' : '📍';
     }
 
     function updateRuntimeLabel(record) {
@@ -392,10 +340,10 @@
     }
 
     function matchesCurrentFilters(view, record) {
-        // La preferenza mantiene i fissati fuori dai filtri, come comportamento predefinito.
-        if (pinnedOutsideFilters && pinnedMovies.has(itemKey(record.item))) return true;
+        // I titoli già fissati restano visibili anche se non corrispondono ai filtri.
+        if (pinnedMovies.has(itemKey(record.item))) return true;
         const query = normalize(view.filters.query.trim());
-        const titles = [itemTitle(record.item), record.item.original_title, record.item.original_name].map(normalize);
+        const titles = [record.item.title, record.item.original_title, record.item.name, record.item.original_name].map(normalize);
         const rules = [];
         if (query) rules.push(titles.some(title => title.includes(query)));
         if (view.filters.actorId) {
@@ -779,11 +727,6 @@
     sortInput.addEventListener('change', () => {
         sortInput.value = views[active].filters.sort;
     });
-    showPinnedOutsideFilters?.addEventListener('change', () => {
-        pinnedOutsideFilters = showPinnedOutsideFilters.checked;
-        try { localStorage.setItem(PINNED_FILTER_KEY, String(pinnedOutsideFilters)); } catch (_) { /* Preferenza facoltativa. */ }
-        scheduleRender();
-    });
     listRow.addEventListener('click', event => {
         const button = event.target.closest('.filter-list');
         if (button) toggleFilter('lists', button.dataset.value);
@@ -802,17 +745,6 @@
     });
     document.getElementById('pin-visible').addEventListener('click', pinVisibleFilms);
     clearPinnedButton.addEventListener('click', clearPinnedTitles);
-    openPinnedListButton?.addEventListener('click', () => {
-        renderPinnedList();
-        diceListDialog.hidden = false;
-        document.body.classList.add('dice-list-open');
-        diceListDialog.querySelector('.dice-list-panel').focus();
-    });
-    diceListDialog?.addEventListener('click', event => {
-        if (event.target.closest('[data-dice-list-close]')) closePinnedList();
-        const remove = event.target.closest('.dice-list-remove');
-        if (remove) removePinnedByKey(remove.dataset.itemKey);
-    });
     document.querySelector('.dice-button').addEventListener('click', pickPinnedAtRandom);
     document.querySelector('.dice-spotlight-close')?.addEventListener('click', () => closeDiceSpotlight());
     document.querySelector('.dice-spotlight-again')?.addEventListener('click', () => {
@@ -821,7 +753,7 @@
     });
     document.querySelector('.dice-spotlight-backdrop')?.addEventListener('click', () => closeDiceSpotlight());
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') { closeDiceSpotlight(); closePinnedList(); }
+        if (event.key === 'Escape') closeDiceSpotlight();
         if (event.key === 'Tab' && diceSpotlight && !diceSpotlight.hidden) {
             const controls = [...diceSpotlight.querySelectorAll('button:not([disabled])')];
             if (!controls.length) return;
@@ -832,22 +764,6 @@
     });
     for (const view of Object.values(views)) {
         view.main.addEventListener('click', event => {
-            const detailsButton = event.target.closest('.card-details-button');
-            if (detailsButton) {
-                event.preventDefault();
-                event.stopPropagation();
-                const card = detailsButton.closest('.card');
-                const details = card && card.querySelector('.preview-details');
-                if (card && details) {
-                    const expanded = detailsButton.getAttribute('aria-expanded') !== 'true';
-                    detailsButton.setAttribute('aria-expanded', String(expanded));
-                    detailsButton.setAttribute('aria-label', expanded ? 'Nascondi dettagli' : 'Mostra dettagli');
-                    detailsButton.title = expanded ? 'Nascondi dettagli' : 'Mostra dettagli';
-                    details.hidden = !expanded;
-                    card.classList.toggle('details-expanded', expanded);
-                }
-                return;
-            }
             const button = event.target.closest('.pin-card-button');
             if (!button) return;
             event.preventDefault();

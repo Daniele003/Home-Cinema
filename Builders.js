@@ -42,9 +42,9 @@ function html_testa(page_title) {
         + '<div id="actor-suggestions" class="actor-suggestions" role="listbox" hidden></div></div>'
         + '<span class="actor-search-help">Seleziona una persona: verranno mostrati i titoli in cui recita.</span></div>'
         + '<div class="pin-controls">'
-        + '<button type="button" id="pin-visible" class="pin-visible-button">＋ Aggiungi tutti i visibili al dado</button>'
-        + '<button type="button" id="open-pinned-list" class="open-pinned-list" aria-haspopup="dialog" aria-controls="dice-list-dialog">🎲 Elenco del dado <span id="pinned-count" class="pinned-count" aria-live="polite">0 titoli fissati</span></button>'
-        + '<label class="pinned-filter-option"><input type="checkbox" id="show-pinned-outside-filters" checked> Mantieni i fissati visibili fuori dai filtri</label>'
+        + '<button type="button" id="pin-visible" class="pin-visible-button">📌 Fissa titoli visibili</button>'
+        + '<span id="pinned-count" class="pinned-count" aria-live="polite">0 titoli fissati</span>'
+        + '<button type="button" id="clear-pinned" class="clear-pinned-button" aria-label="Svuota l’elenco dei titoli fissati" disabled>Svuota fissati</button>'
         + '<span id="pin-status" class="pin-status" aria-live="polite"></span>'
         + '</div>'
         + '<div class="filters-row hidden" id="filtri-avanzati-liste"></div>'
@@ -59,14 +59,6 @@ function html_testa(page_title) {
         + '</div>'
         + '</div>'
         + '</header>'
-        + '<div id="dice-list-dialog" class="dice-list-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dice-list-title">'
-        + '<div class="dice-list-backdrop" data-dice-list-close></div><section class="dice-list-panel" tabindex="-1">'
-        + '<button type="button" class="dice-list-close" aria-label="Chiudi elenco del dado" data-dice-list-close>×</button>'
-        + '<p class="dice-list-eyebrow">SELEZIONE CASUALE</p><h2 id="dice-list-title">Elenco del dado</h2>'
-        + '<p class="dice-list-intro">Aggiungi o rimuovi titoli dalla selezione che il dado può estrarre.</p>'
-        + '<ul id="dice-list-items" class="dice-list-items"></ul>'
-        + '<button type="button" id="clear-pinned" class="clear-pinned-button" aria-label="Svuota elenco del dado" disabled>Svuota elenco</button>'
-        + '</section></div>'
         + '<div id="dice-spotlight" class="dice-spotlight" hidden role="dialog" aria-modal="true" aria-labelledby="dice-spotlight-title">'
         + '<div class="dice-spotlight-backdrop" data-spotlight-close></div>'
         + '<section class="dice-spotlight-panel" tabindex="-1">'
@@ -97,7 +89,7 @@ function html_tv_preview(source_name, item, play = false, id_prefix = '') {
 
 function html_media_preview(type, source_name, item, play, id_prefix) {
     const is_tv = type === 'tv';
-    const title = is_tv ? (item.name || item.original_name) : (item.title || item.original_title);
+    const title = is_tv ? (item.name || item.original_name) : (item.original_title || item.title);
     const image_title = is_tv ? (item.name || item.original_name) : (item.title || item.original_title);
     const date = is_tv ? item.first_air_date : item.release_date;
     const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
@@ -115,8 +107,8 @@ function html_media_preview(type, source_name, item, play, id_prefix) {
     const rating = Number(item.rating);
     const ownRating = Number.isFinite(rating) && item.rating !== '' && item.rating != null
         ? '<span class="preview-user-rating">Il tuo voto: ' + escape_html(rating.toFixed(1)) + '/10</span>' : '';
-    return '<div id="' + escape_html(id_prefix + (is_tv ? 'tv' : 'mid') + item.id) + '" class="' + (is_tv ? 'tv' : 'movie') + ' card" tabindex="0" data-item-key="' + escape_html((is_tv ? 'tv:' : 'movie:') + item.id) + '" data-lists="' + escape_html(JSON.stringify(sources)) + '" data-genres="' + escape_html(genres.join(' ')) + '">'
-        + '<div class="card-actions"><button type="button" class="card-details-button" aria-expanded="false" aria-label="Mostra dettagli" title="Mostra dettagli">ⓘ</button><button type="button" class="pin-card-button" aria-pressed="false" aria-label="Fissa questo film" title="Fissa questo film">📍</button></div>'
+    return '<div id="' + escape_html(id_prefix + (is_tv ? 'tv' : 'mid') + item.id) + '" class="' + (is_tv ? 'tv' : 'movie') + ' card" data-item-key="' + escape_html((is_tv ? 'tv:' : 'movie:') + item.id) + '" data-lists="' + escape_html(JSON.stringify(sources)) + '" data-genres="' + escape_html(genres.join(' ')) + '">'
+        + '<div class="card-actions"><button type="button" class="pin-card-button" aria-pressed="false" aria-label="Fissa questo film" title="Fissa questo film">📍</button></div>'
         + '<div class="card-image-wrapper">'
         + '<img' + (poster ? ' src="' + escape_html(poster) + '"' : '') + ' alt="' + escape_html(image_title || '') + '" class="card-image" loading="lazy">'
         + '</div>'
@@ -127,9 +119,6 @@ function html_media_preview(type, source_name, item, play, id_prefix) {
         + '<p class="preview-date">' + escape_html(date || '') + '</p>'
         + '<div class="preview-meta">' + runtime + ownRating + '</div>'
         + '<p class="preview-overview">' + escape_html(item.overview || '') + '</p>'
-        + '<div class="preview-details" hidden><p class="preview-full-overview">' + escape_html(item.overview || 'Nessuna descrizione disponibile.') + '</p>'
-        + '<p class="preview-original-title">Titolo originale: ' + escape_html((is_tv ? item.original_name : item.original_title) || title || '—') + '</p>'
-        + '<p class="preview-detail-meta">' + escape_html([is_tv ? 'Serie TV' : 'Film', date ? String(date).slice(0,4) : '', Number(item.vote_average) > 0 ? 'TMDB ' + Number(item.vote_average).toFixed(1) + '/10' : ''].filter(Boolean).join(' · ')) + '</p></div>'
         + video
         + '</div></div></div>';
 }
