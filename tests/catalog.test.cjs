@@ -10,7 +10,7 @@ const indexedDB = new IDBFactory();
 const html = `<!DOCTYPE html><html><head></head><body>
 <nav><ul class="navbar-nav"><li><a href="home.html">Online</a></li><li><a href="local.html">Locale</a></li></ul></nav><div id="fordice"><button class="dice-button"></button></div>
 <input type="search" class="search-input"><label for="actor-filter">Filtra per attore</label><div class="actor-search-wrap"><input type="search" id="actor-filter" class="actor-search-input" role="combobox" aria-expanded="false"><div id="actor-suggestions" role="listbox" hidden></div></div><span id="#risultati"></span><button id="pin-visible"></button><button id="select-visible"></button><button id="add-selected"></button><button id="remove-selected"></button><button id="show-pinned"></button><span id="selection-count"></span><span id="pinned-count"></span><button id="clear-pinned" disabled></button><span id="pin-status"></span><div id="filtri-avanzati-liste"></div><div id="filtri-avanzati-tipo"></div><div id="filtri-avanzati-generi"></div><select id="sort-select"><option value=""></option><option value="Titolo">Titolo</option><option value="Durata">Durata</option><option value="Anno">Anno</option><option value="Voto">Voto</option></select>
-<div id="pinned-list-dialog" hidden role="dialog"><button class="pinned-list-close"></button><button data-pinned-close></button><ul id="pinned-list-items"></ul><span id="pinned-list-count"></span><p id="pinned-list-empty" hidden></p></div><main id="catalog-online"></main><main id="catalog-local"></main></body></html>`;
+<div id="movie-details-dialog" hidden role="dialog"><section class="movie-details-panel" tabindex="-1"><button class="movie-details-close"></button><button data-details-close></button><div id="movie-details-loading"></div><div id="movie-details-content" hidden><img id="movie-details-poster"><span id="movie-details-type"></span><h2 id="movie-details-title"></h2><p id="movie-details-tagline"></p><div id="movie-details-facts"></div><p id="movie-details-overview"></p><ul id="movie-details-cast"></ul><dl id="movie-details-extra"></dl></div></section></div><div id="pinned-list-dialog" hidden role="dialog"><button class="pinned-list-close"></button><button data-pinned-close></button><ul id="pinned-list-items"></ul><span id="pinned-list-count"></span><p id="pinned-list-empty" hidden></p></div><main id="catalog-online"></main><main id="catalog-local"></main></body></html>`;
 const a = { id: 1, title:'Àlpha', original_title:'Alpha', genre_ids:[28,12,35], vote_average:7.5, vote_count:100, release_date:'2020-01-01', overview:'one', media_type:'movie' };
 const b = { id: 2, title:'Beta', original_title:'Beta', genre_ids:[35], vote_average:9, vote_count:50, release_date:'1999-04-01', overview:'two', media_type:'movie' };
 const c = { id: 3, name:'Gamma', original_name:'Gamma', genre_ids:[10765], vote_average:6, vote_count:80, first_air_date:'2023-02-01', overview:'three', media_type:'tv' };
@@ -39,7 +39,8 @@ function setup({stored, pinned, fail=false, slow=false}={}) {
             }
             if (u.pathname === '/3/account/123/favorite/movies') return fakeResponse({results:[{...a,genre_ids:[],rating:8.5}],total_pages:1});
             if (u.pathname === '/3/account/123/rated/tv') return fakeResponse({results:[c],total_pages:1});
-            if (u.pathname === '/3/movie/1') return fakeResponse({runtime:120});
+            if (u.pathname === '/3/movie/1') return fakeResponse({runtime:120,title:'Àlpha',original_title:'Alpha',overview:'Trama completa',release_date:'2020-01-01',vote_average:7.5,genres:[{name:'Avventura'}],original_language:'en'});
+            if (u.pathname === '/3/movie/1/credits') return fakeResponse({cast:[{id:51,name:'Attore Uno',character:'Protagonista'}],crew:[{id:52,name:'Regista Uno',job:'Director'}]});
             if (u.pathname === '/3/movie/2') return fakeResponse({runtime:85});
             if (u.pathname === '/3/tv/3') return fakeResponse({episode_run_time:[42]});
             if (u.pathname === '/3/search/person') return fakeResponse({results:[{id:500,name:'Ada Attrice',known_for:[{title:'Àlpha'}]}]});
@@ -83,7 +84,11 @@ function clickNav(w, path) { w.document.querySelector('.navbar-nav a[href="'+pat
     const alpha=w.document.getElementById('online-mid1');
     assert.deepEqual(new Set(JSON.parse(alpha.dataset.lists)),new Set(['watchlist','favorite','Lista con spazi']));
     assert.equal(alpha.querySelector('.preview-title').textContent,'Àlpha','localized title is shown instead of original title');
-    alpha.querySelector('.details-toggle').click(); assert.equal(alpha.querySelector('.preview-details').hidden,false,'card details expand on demand'); alpha.querySelector('.details-toggle').click();
+    assert.equal(alpha.querySelector('.preview-details'),null,'cards stay compact without inline expanded details');
+    alpha.querySelector('.card-info-button').click(); await until(()=>w.document.getElementById('movie-details-content').hidden===false,'complete details dialog loads');
+    assert.equal(w.document.getElementById('movie-details-title').textContent,'Àlpha');
+    assert.ok([...w.document.querySelectorAll('.movie-details-person strong')].some(n=>n.textContent==='Attore Uno'),'cast is displayed in the full details dialog');
+    w.document.querySelector('.movie-details-close').click(); assert.equal(w.document.getElementById('movie-details-dialog').hidden,true,'full details dialog closes');
     assert.equal(alpha.querySelector('.preview-user-rating').textContent,'Il tuo voto: 8.5/10','personal TMDB rating appears on the card');
     assert.ok(alpha.querySelectorAll('.preview-list-badge').length>=3,'list memberships appear as colored badges on hover');
     assert.ok(alpha.dataset.genres.split(' ').includes('28'),'genres from different sources are merged');

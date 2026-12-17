@@ -78,6 +78,15 @@ function html_testa(page_title) {
         + '<header class="pinned-list-header"><div><p class="dice-spotlight-eyebrow">🎲 La tua raccolta</p><h2 id="pinned-list-title">Elenco del dado</h2><p id="pinned-list-count" class="pinned-list-count"></p></div>'
         + '<button type="button" class="pinned-list-close" aria-label="Chiudi elenco">×</button></header>'
         + '<ul id="pinned-list-items" class="pinned-list-items"></ul><p id="pinned-list-empty" class="pinned-list-empty" hidden>Nessun titolo nell’elenco. Seleziona le card e scegli «Aggiungi selezionati al dado».</p>'
+        + '</section></div>'
+        + '<div id="movie-details-dialog" class="movie-details-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="movie-details-title">'
+        + '<div class="movie-details-backdrop" data-details-close></div><section class="movie-details-panel" tabindex="-1">'
+        + '<button type="button" class="movie-details-close" aria-label="Chiudi dettagli">×</button>'
+        + '<div class="movie-details-loading" id="movie-details-loading" aria-live="polite">Caricamento dettagli…</div>'
+        + '<div class="movie-details-content" id="movie-details-content" hidden><div class="movie-details-hero"><img class="movie-details-poster" id="movie-details-poster" alt=""><div class="movie-details-heading"><p class="movie-details-eyebrow" id="movie-details-type"></p><h2 id="movie-details-title"></h2><p class="movie-details-tagline" id="movie-details-tagline"></p><div class="movie-details-facts" id="movie-details-facts"></div></div></div>'
+        + '<section class="movie-details-section"><h3>Trama</h3><p id="movie-details-overview"></p></section>'
+        + '<section class="movie-details-section"><h3>Cast</h3><ul class="movie-details-cast" id="movie-details-cast"></ul></section>'
+        + '<section class="movie-details-section"><h3>Produzione e altri dati</h3><dl class="movie-details-extra" id="movie-details-extra"></dl></section></div>'
         + '</section></div>';
     return s;
 }
@@ -118,7 +127,8 @@ function html_media_preview(type, source_name, item, play, id_prefix) {
     const ownRating = Number.isFinite(rating) && item.rating !== '' && item.rating != null
         ? '<span class="preview-user-rating">Il tuo voto: ' + escape_html(rating.toFixed(1)) + '/10</span>' : '';
     return '<div id="' + escape_html(id_prefix + (is_tv ? 'tv' : 'mid') + item.id) + '" class="' + (is_tv ? 'tv' : 'movie') + ' card" data-item-key="' + escape_html((is_tv ? 'tv:' : 'movie:') + item.id) + '" data-lists="' + escape_html(JSON.stringify(sources)) + '" data-genres="' + escape_html(genres.join(' ')) + '">'
-        + '<div class="card-actions"><label class="select-card-label"><input type="checkbox" class="select-card" aria-label="Seleziona titolo"><span>Seleziona</span></label><button type="button" class="details-toggle" aria-expanded="false">Dettagli</button></div>'
+        + '<div class="card-actions"><label class="select-card-label"><input type="checkbox" class="select-card" aria-label="Seleziona titolo"><span>Seleziona</span></label></div>'
+        + '<button type="button" class="card-info-button" aria-label="Mostra tutti i dettagli di ' + escape_html(title || 'questo titolo') + '" title="Tutti i dettagli">i</button>'
         + '<div class="card-image-wrapper">'
         + '<img' + (poster ? ' src="' + escape_html(poster) + '"' : '') + ' alt="' + escape_html(image_title || '') + '" class="card-image" loading="lazy">'
         + '</div>'
@@ -128,7 +138,7 @@ function html_media_preview(type, source_name, item, play, id_prefix) {
         + '<' + heading + ' class="preview-title">' + escape_html(title || '') + '</' + heading + '>'
         + '<p class="preview-date">' + escape_html(date || '') + '</p>'
         + '<div class="preview-meta">' + runtime + ownRating + '</div>'
-        + '<div class="preview-details" hidden><p class="preview-overview">' + escape_html(item.overview || 'Nessuna descrizione disponibile.') + '</p><p class="preview-original-title">Titolo originale: ' + escape_html((is_tv ? item.original_name : item.original_title) || title || '') + '</p></div>'
+        + '<p class="preview-overview">' + escape_html(item.overview || '') + '</p>'
         + video
         + '</div></div></div>';
 }

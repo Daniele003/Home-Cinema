@@ -47,6 +47,9 @@
     const selectedKeys = new Set();
     const selectionCount = document.getElementById('selection-count');
     const pinnedListDialog = document.getElementById('pinned-list-dialog');
+    const movieDetailsDialog = document.getElementById('movie-details-dialog');
+    const detailCache = new Map();
+    let detailsReturnFocus = null;
 
     function closeDiceSpotlight(restoreFocus = true) {
         if (!diceSpotlight || diceSpotlight.hidden) return;
@@ -76,6 +79,90 @@
         document.body.classList.add('dice-spotlight-open');
         diceSpotlight.querySelector('.dice-spotlight-close').focus();
     }
+
+    function setDetailText(id, value, fallback = 'Non disponibile') {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value == null || value === '' ? fallback : String(value);
+    }
+    function appendFact(container, label, value) {
+        if (value == null || value === '') return;
+        const item = document.createElement('span'); item.className = 'movie-details-fact';
+        const key = document.createElement('strong'); key.textContent = label;
+        const text = document.createElement('span'); text.textContent = String(value);
+        item.append(key, text); container.appendChild(item);
+    }
+    function showDetailsError(message) {
+        const loading = document.getElementById('movie-details-loading');
+        loading.textContent = message;
+        loading.classList.add('is-error');
+    }
+    async function openMovieDetails(item, trigger) {
+        detailsReturnFocus = trigger;
+        movieDetailsDialog.hidden = false;
+        document.body.classList.add('movie-details-open');
+        const panel = movieDetailsDialog.querySelector('.movie-details-panel'); panel.focus();
+        const loading = document.getElementById('movie-details-loading');
+        const content = document.getElementById('movie-details-content');
+        loading.hidden = false; loading.classList.remove('is-error'); loading.textContent = 'Caricamento dettagli e cast…'; content.hidden = true;
+        try {
+            const key = itemKey(item);
+            if (!detailCache.has(key)) {
+                const base = '/3/' + itemType(item) + '/' + item.id;
+                detailCache.set(key, Promise.all([
+                    fetchJson(base), fetchJson(base + '/credits')
+                ]));
+            }
+            const [detail, credits] = await detailCache.get(key);
+            if (movieDetailsDialog.hidden) return;
+            const isTv = itemType(item) === 'tv';
+            const localizedTitle = isTv ? (detail.name || item.name || detail.original_name) : (detail.title || item.title || detail.original_title);
+            setDetailText('movie-details-title', localizedTitle || itemTitle(item), 'Titolo senza nome');
+            setDetailText('movie-details-type', isTv ? 'Serie TV' : 'Film');
+            setDetailText('movie-details-tagline', detail.tagline, '');
+            setDetailText('movie-details-overview', detail.overview || item.overview, 'Nessuna trama disponibile.');
+            const poster = document.getElementById('movie-details-poster');
+            poster.src = detail.poster_path ? 'https://image.tmdb.org/t/p/w500' + detail.poster_path : (item.poster_path ? 'https://image.tmdb.org/t/p/w500' + item.poster_path : '');
+            poster.alt = localizedTitle ? 'Locandina di ' + localizedTitle : '';
+            const facts = document.getElementById('movie-details-facts'); facts.replaceChildren();
+            const date = detail.release_date || detail.first_air_date || item.release_date || item.first_air_date;
+            appendFact(facts, 'Anno', date ? date.slice(0,4) : '');
+            const runtime = detail.runtime || (Array.isArray(detail.episode_run_time) && detail.episode_run_time[0]);
+            appendFact(facts, isTv ? 'Durata episodio' : 'Durata', runtime ? format_runtime(runtime) : '');
+            appendFact(facts, 'Voto TMDB', Number(detail.vote_average) ? Number(detail.vote_average).toFixed(1) + '/10' : '');
+            appendFact(facts, 'Generi', Array.isArray(detail.genres) ? detail.genres.map(g=>g.name).join(', ') : '');
+            const extra = document.getElementById('movie-details-extra'); extra.replaceChildren();
+            const original = isTv ? (detail.original_name || item.original_name) : (detail.original_title || item.original_title);
+            const rows = [
+                ['Titolo originale', original], ['Lingua originale', detail.original_language], ['Stato', detail.status],
+                ['Paesi', Array.isArray(detail.production_countries) ? detail.production_countries.map(x=>x.name).join(', ') : ''],
+                ['Produzione', Array.isArray(detail.production_companies) ? detail.production_companies.map(x=>x.name).join(', ') : ''],
+                ['Numero stagioni', detail.number_of_seasons], ['Numero episodi', detail.number_of_episodes],
+                ['Incasso', Number(detail.revenue) > 0 ? new Intl.NumberFormat('it-IT',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(detail.revenue) : '']
+            ];
+            rows.forEach(([label,value])=>{ if(value==null || value==='') return; const dt=document.createElement('dt'); dt.textContent=label; const dd=document.createElement('dd'); dd.textContent=String(value); extra.append(dt,dd); });
+            const cast = document.getElementById('movie-details-cast'); cast.replaceChildren();
+            const crew = Array.isArray(credits.crew) ? credits.crew.filter(p => ['Director','Creator'].includes(p.job) || p.department === 'Directing').slice(0,3) : [];
+            const people = [...crew, ...(Array.isArray(credits.cast) ? credits.cast.slice(0,14) : [])];
+            const unique = [...new Map(people.filter(p=>p && p.name).map(p=>[p.id || p.name,p])).values()];
+            if (!unique.length) { const li=document.createElement('li'); li.textContent='Informazioni sul cast non disponibili.'; cast.appendChild(li); }
+            for (const person of unique) { const li=document.createElement('li'); li.className='movie-details-person';
+                if(person.profile_path) { const img=document.createElement('img'); img.src='https://image.tmdb.org/t/p/w185'+person.profile_path; img.alt=''; img.loading='lazy'; li.appendChild(img); }
+                const copy=document.createElement('span'); const name=document.createElement('strong'); name.textContent=person.name; copy.appendChild(name);
+                const role=document.createElement('small'); role.textContent=person.job || person.character || ''; copy.appendChild(role); li.appendChild(copy); cast.appendChild(li); }
+            loading.hidden = true; content.hidden = false;
+        } catch (error) {
+            detailCache.delete(itemKey(item));
+            showDetailsError('Non è stato possibile caricare i dettagli. Riprova tra poco.');
+        }
+    }
+    function closeMovieDetails() {
+        if (!movieDetailsDialog || movieDetailsDialog.hidden) return;
+        movieDetailsDialog.hidden = true; document.body.classList.remove('movie-details-open');
+        if (detailsReturnFocus && detailsReturnFocus.isConnected) detailsReturnFocus.focus();
+    }
+    movieDetailsDialog.querySelector('.movie-details-close').addEventListener('click', closeMovieDetails);
+    movieDetailsDialog.querySelector('[data-details-close]').addEventListener('click', closeMovieDetails);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMovieDetails(); });
 
     function createView(name) {
         return {
@@ -841,8 +928,8 @@
             const record = [...view.records.values()].find(candidate => candidate.node === card);
             const checkbox = event.target.closest('.select-card');
             if (checkbox && record) { if (checkbox.checked) selectedKeys.add(itemKey(record.item)); else selectedKeys.delete(itemKey(record.item)); syncSelection(); return; }
-            const details = event.target.closest('.details-toggle');
-            if (details) { const box=card.querySelector('.preview-details'); const expanded=details.getAttribute('aria-expanded')!=='true'; details.setAttribute('aria-expanded',String(expanded)); box.hidden=!expanded; details.textContent=expanded?'Nascondi dettagli':'Dettagli'; }
+            const details = event.target.closest('.card-info-button');
+            if (details && record) { event.preventDefault(); event.stopPropagation(); openMovieDetails(record.item, details); }
         });
         view.main.addEventListener('pointerover', event => {
             const card = event.target.closest('.card');
